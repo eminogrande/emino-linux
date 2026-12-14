@@ -1,0 +1,18 @@
+# Local credentials and network configuration must never be published here.
+.env
+.env.*
+*.env
+*.env.*
+secrets/
+local-secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+id_nuri*
+*.sig
+
+# Local logs and OS/editor files.
+*.log
+.DS_Store
+*~
