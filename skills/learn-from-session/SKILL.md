@@ -3,6 +3,9 @@ name: learn-from-session
 description: Distill a completed or in-progress coding agent session—including every failure, workaround, safety rule, and verified command—into reusable, zero-fluff Agent Skills (SKILL.md), root AGENTS.md, deterministic runbooks, and README entrypoints, then install and push to Git so future agents execute without asking avoidable questions. Use whenever the user asks to learn from a session, remember what we solved, create a skill or agent tutorial, or optimize a repo for agent-UX.
 metadata:
   created: "2026-12-15"
+  updated: "2026-12-15"
+  scope: "global"
+  source_repo: "eminogrande/agent-fine-tuning"
 ---
 
 # `learn-from-session`
