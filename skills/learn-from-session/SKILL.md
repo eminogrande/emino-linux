@@ -1,11 +1,11 @@
 ---
-name: session-to-agent-kit
-description: Distill a completed or in-progress coding agent session—including every failure, workaround, safety rule, and verified command—into a reusable, zero-fluff Agent Kit (one or more portable SKILL.md files, root AGENTS.md, deterministic runbook, and README index) and install/push it so the user never has to re-explain the workflow. Use whenever the user asks to preserve a session, turn what we solved into a skill or agent tutorial, optimize a repo for agent-UX, or capture a repeatable life/work workflow.
+name: learn-from-session
+description: Distill a completed or in-progress coding agent session—including every failure, workaround, safety rule, and verified command—into reusable, zero-fluff Agent Skills (SKILL.md), root AGENTS.md, deterministic runbooks, and README entrypoints, then install and push to Git so future agents execute without asking avoidable questions. Use whenever the user asks to learn from a session, remember what we solved, create a skill or agent tutorial, or optimize a repo for agent-UX.
 metadata:
   created: "2026-12-15"
 ---
 
-# Session-to-Agent-Kit
+# `learn-from-session`
 
 Convert raw problem-solving sessions into deterministic, zero-fluff agent artifacts so future agents execute the workflow end-to-end with zero unnecessary questions.
 
