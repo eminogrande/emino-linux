@@ -180,7 +180,10 @@ notification was non-fatal in the verified run when authentication succeeded.
 If the card has the **NIST PIV** applet provisioned (verified with read-only
 `scripts/run-card-python.sh scripts/card-piv-setup.py --list-piv`), the private
 key lives 100% on the card (slot 9A `PIV AUTH`) and requires **no local handle or
-backup file** on a fresh Linux install:
+backup file** on a fresh Linux install. The card still normally requires its PIV
+PIN when the first signature is requested. A previous PC/SC/OpenSC session may
+cache authorization, so the absence of a prompt is not proof that the PIN is
+unused. Never guess or pass the PIN in chat, argv, or logs.
 
 ```sh
 sudo apt-get install -y opensc-pkcs11
@@ -188,7 +191,7 @@ ssh-keygen -D /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so
 ```
 
 Add the `PIV AUTH pubkey` line to the target server's `~/.ssh/authorized_keys`
-once, then connect using only the card + user-entered PIV PIN:
+once, then connect using the card and, when requested, the user-entered PIV PIN:
 
 ```sshconfig
 Host target-host
@@ -197,10 +200,15 @@ Host target-host
   PKCS11Provider /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so
 ```
 
-Never guess the PIV PIN or pass it in chat/argv. For agent sessions that need to
-run read-only commands on a remote host, have the user open a local
-`ControlMaster` in their own terminal (`ssh -MNf -o ControlPath=/tmp/host.sock target-host`)
-so the PIN stays strictly in the user's terminal.
+**Full-reset boundary:** the card plus this GitHub documentation preserves the
+private key, but it does not automatically recreate a server's
+`authorized_keys`, user account, network configuration, or packages. Preserve a
+sanitized Pi bootstrap image/config backup or retain local-console access to
+reinstall the public key after a reset. Never put private host data or secrets in
+GitHub. For agent sessions that need to run read-only commands on a remote host,
+have the user open a local `ControlMaster` in their own terminal
+(`ssh -MNf -o ControlPath=/tmp/host.sock target-host`) so the PIN stays strictly
+in the user's terminal.
 
 ## Failure map
 
