@@ -3,7 +3,7 @@ name: nuri-smartcard-ssh
 description: Restore and troubleshoot existing Nuri FIDO2 ECDSA-SK SSH credentials on native Linux. Use after an OS reinstall or when moving card SSH to a new machine, and for missing libfido2, macOS -dynamiclib build errors, NO_DEVICE, contact versus NFC reader issues, stale provider paths, local signature tests, and safe no-op SSH checks. Recovery never enrolls, resets, provisions, or generates replacement credentials.
 metadata:
   created: "2026-12-14"
-  verified: "2026-12-14; Omarchy x86_64; Linux 7.3.6-11-omarchy; OpenSSH 10.6p2"
+  verified: "2026-12-15; Omarchy Linux 7.3.6 (FIDO2 ecdsa-sk) & Debian 13 trixie Linux 6.12 (PIV opensc-pkcs11)"
 ---
 
 # Nuri smartcard SSH recovery on native Linux
@@ -174,6 +174,33 @@ Do not deploy or change remote configuration as a test. Success means exit statu
 zero and `publickey` authentication. `StrictHostKeyChecking=accept-new` records a
 first-seen key but does not independently verify it. A missing `ssh-askpass`
 notification was non-fatal in the verified run when authentication succeeded.
+
+### Alternative: On-card PIV SSH (`opensc-pkcs11.so`, zero local handle files)
+
+If the card has the **NIST PIV** applet provisioned (verified with read-only
+`scripts/run-card-python.sh scripts/card-piv-setup.py --list-piv`), the private
+key lives 100% on the card (slot 9A `PIV AUTH`) and requires **no local handle or
+backup file** on a fresh Linux install:
+
+```sh
+sudo apt-get install -y opensc-pkcs11
+ssh-keygen -D /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so
+```
+
+Add the `PIV AUTH pubkey` line to the target server's `~/.ssh/authorized_keys`
+once, then connect using only the card + user-entered PIV PIN:
+
+```sshconfig
+Host target-host
+  HostName <IP_OR_HOST>
+  User <USER>
+  PKCS11Provider /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so
+```
+
+Never guess the PIV PIN or pass it in chat/argv. For agent sessions that need to
+run read-only commands on a remote host, have the user open a local
+`ControlMaster` in their own terminal (`ssh -MNf -o ControlPath=/tmp/host.sock target-host`)
+so the PIN stays strictly in the user's terminal.
 
 ## Failure map
 
