@@ -36,5 +36,5 @@ Reload or start a new agent session (`Pi`, `Claude Code`, `Codex`, `Omarchy`).
 
 ## Upstream Repositories
 
-- Nuri Card source & canonical SSH docs: [`nuri-com/nuri-passkey-prf-smartcard`](https://github.com/nuri-com/nuri-passkey-prf-smartcard)
+- Nuri Card PIV SSH and full-reset boundary: [`docs/nuri-smartcard-piv-reset.md`](docs/nuri-smartcard-piv-reset.md)
 - Alfa AWUS1900 project: [`eminogrande/alfa-awus1900-apple-silicon`](https://github.com/eminogrande/alfa-awus1900-apple-silicon)
