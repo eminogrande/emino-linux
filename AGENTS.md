@@ -18,15 +18,16 @@ Full end-to-end agent runbook: `docs/agent-tutorial.md`.
 ## 2. Hard Invariants (NEVER VIOLATE)
 
 1. **Card recovery is NOT enrollment.** NEVER run `ssh-keygen -t ecdsa-sk`, reset, provision, reflash, install/delete applets, generate/import keys, change PINs, or guess PINs.
-2. **Non-resident FIDO2 SSH requires BOTH card + existing handle file.** `sk_load_resident_keys` returns an empty list. If no existing handle (`~/.ssh/<handle>` + `.pub`) exists on disk, complete host setup + provider build + read-only inventory, then **STOP** and report the single missing prerequisite (the user's handle backup).
-3. **Read-only card check first.** Always run `scripts/card-readers.py --json` before any signing operation. A generic NFC ATR is not unique identity; check CPLC serial + `FIDO2` applet presence.
-4. **Dual-interface readers (OMNIKEY 5422):** If contact slot reports `TRANSPORT` / unresponsive while NFC (`OMNIKEY 5422CL`) returns `"card": true` with `"FIDO2"`, use NFC. Do not modify the card.
-5. **Unset FIDO2 device indices** (`unset FIDO2_PCSC_INDEX FIDO2_DEVICE_INDEX`) unless targeting a specific reader; setting them disables fallback.
-6. **Serialize card operations.** `patch_fido2` does not acquire the reader lock; never run parallel card SSH/signing processes.
-7. **Security boundary:** This bridge does NOT enforce fresh physical touch or PIN per signature. `Confirm user presence` is not proof of physical action.
-8. **No secrets in git or logs:** Never commit or print private hostnames/IPs, private card serials, credential handles, private keys, PINs, Wi-Fi passwords, or server transcripts.
-9. **No unsolicited full OS upgrades.** Install only required packages.
-10. **Bound evidence:** State exact OS/kernel/OpenSSH tested and label untested steps `UNVERIFIED`.
+2. **Choose the SSH applet deliberately:** the custom FIDO2 `ecdsa-sk` provider is the PIN-less/UV-less SSH path used by the existing paymentrequired.com-style access; it requests UP but the bridge synthesizes the assertion flag and discards OpenSSH's PIN argument. The PIV `opensc-pkcs11` path is a separate key and may request PIV authorization. Never infer one path from the other.
+3. **Non-resident FIDO2 SSH requires BOTH card + existing handle file.** `sk_load_resident_keys` returns an empty list. If no existing handle (`~/.ssh/<handle>` + `.pub`) exists on disk, complete host setup + provider build + read-only inventory, then **STOP** and report the single missing prerequisite (the user's handle backup).
+4. **Read-only card check first.** Always run `scripts/card-readers.py --json` before any signing operation. A generic NFC ATR is not unique identity; check CPLC serial + `FIDO2` applet presence.
+5. **Dual-interface readers (OMNIKEY 5422):** If contact slot reports `TRANSPORT` / unresponsive while NFC (`OMNIKEY 5422CL`) returns `"card": true` with `"FIDO2"`, use NFC. Do not modify the card.
+6. **Unset FIDO2 device indices** (`unset FIDO2_PCSC_INDEX FIDO2_DEVICE_INDEX`) unless targeting a specific reader; setting them disables fallback.
+7. **Serialize card operations.** `patch_fido2` does not acquire the reader lock; never run parallel card SSH/signing processes.
+8. **Security boundary:** FIDO2 SSH through this bridge does not enforce fresh physical touch, PIN, or fingerprint. `Confirm user presence` is not proof of physical action. PIV authorization is a separate applet path.
+9. **No secrets in git or logs:** Never commit or print private hostnames/IPs, private card serials, credential handles, private keys, PINs, Wi-Fi passwords, or server transcripts.
+10. **No unsolicited full OS upgrades.** Install only required packages.
+11. **Bound evidence:** State exact OS/kernel/OpenSSH tested and label untested steps `UNVERIFIED`.
 
 ## 3. Nuri Card SSH — Deterministic Execution Sequence
 

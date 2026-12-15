@@ -20,17 +20,24 @@ explicit operation, not a recovery technique.
 
 1. During recovery, **do not enroll, reset, provision, reflash, install/delete
    applets, generate/import keys, change PINs, or guess PINs**.
-2. Never run `ssh-keygen -t ecdsa-sk` to replace an existing handle. Restore the
+2. **Distinguish the SSH applets:** the custom FIDO2 `ecdsa-sk` provider is the
+   PIN-less/UV-less SSH path used by the existing paymentrequired.com-style access.
+   It requests user presence but the bridge synthesizes the UP flag and discards
+   OpenSSH's PIN argument. PIV via `opensc-pkcs11.so` is a separate key path and
+   may request PIV authorization. Never use PIV troubleshooting to explain FIDO2
+   behavior, or vice versa.
+3. Never run `ssh-keygen -t ecdsa-sk` to replace an existing handle. Restore the
    exact handle and `.pub` file from an authorized private backup.
-3. The card and wrapped credential handle are both required. Preserve private
-   handles with mode `0600`; never publish them or print their contents.
-4. Confirm the expected card CPLC serial and `FIDO2` applet with read-only
+4. The card and wrapped credential handle are both required for non-resident FIDO2.
+   Preserve private handles with mode `0600`; never publish them or print contents.
+5. Confirm the expected card CPLC serial and `FIDO2` applet with read-only
    inventory. A generic NFC ATR is not unique identification.
-5. A signature test can advance the authenticator counter. Use only an existing
+6. A signature test can advance the authenticator counter. Use only an existing
    credential for the user's authorized SSH goal.
-6. Card availability is not fresh human approval. This bridge does not guarantee a
-   fresh touch or PIN/UV. Remove the card when signing must stop.
-7. Keep private hosts, card serials, handles, PINs, and server transcripts out of
+7. Card availability is not fresh human approval. The FIDO2 bridge does not
+   guarantee a fresh touch, PIN, or fingerprint. Remove the card when signing must
+   stop.
+8. Keep private hosts, card serials, handles, PINs, and server transcripts out of
    public repos and logs.
 
 ## Recovery workflow
