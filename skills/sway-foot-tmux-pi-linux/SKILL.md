@@ -4,6 +4,8 @@ description: Configure a normal (non-root) Debian/Linux user with sudo access, S
 metadata:
   created: "2026-12-15"
   updated: "2026-12-15"
+  scope: project
+  source_repo: eminogrande/emino-linux
 ---
 
 # Sway + foot + tmux + Non-Root `pi` on Linux
