@@ -24,8 +24,9 @@ cd emino-linux
 
 | Hardware/task | Guide | Agent skill | Verified on 2026-12-14 |
 |---|---|---|---|
-| Restore existing Nuri Card SSH access | [Nuri Card SSH on native Linux](docs/nuri-smartcard-ssh.md) | [nuri-smartcard-ssh](skills/nuri-smartcard-ssh/SKILL.md) | Omarchy x86_64, Linux 7.3.6, OpenSSH 10.6p2, OMNIKEY 5422 NFC |
+| Restore existing Nuri Card SSH access | [Nuri Card SSH on native Linux](docs/nuri-smartcard-ssh.md) | [nuri-smartcard-ssh](skills/nuri-smartcard-ssh/SKILL.md) | Omarchy x86_64, Linux 7.3.6, OpenSSH 10.6p2, OMNIKEY 5422 NFC; Debian 13 host stack/inventory/provider build |
 | Use an Alfa AWUS1900 Wi-Fi adapter | [Alfa AWUS1900 on native Linux](docs/alfa-awus1900.md) | [alfa-awus1900-linux](skills/alfa-awus1900-linux/SKILL.md) | Omarchy x86_64, Linux 7.3.6, in-tree `rtw88_8814au`, USB-C hub |
+| Agent onboarding & prompt templates | [Agent Tutorial](docs/agent-tutorial.md) | Both skills above | Pi / Agent Skills (`~/.agents/skills/`) |
 
 For an agent, give it the relevant guide and skill paths. Example:
 
