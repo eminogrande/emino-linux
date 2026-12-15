@@ -7,10 +7,11 @@ Follow this file directly. Do not ask the user questions that can be answered by
 
 Run `lsusb` first and route by USB ID:
 
-| USB ID | Device | Skill | Guide |
+| USB ID / Task | Device / Workflow | Skill | Guide |
 |---|---|---|---|
 | `076b:5422` | HID OMNIKEY 5422 smartcard reader (Nuri Card SSH) | `skills/nuri-smartcard-ssh/SKILL.md` | `docs/nuri-smartcard-ssh.md` |
 | `0bda:8813` | Realtek RTL8814AU / Alfa AWUS1900 Wi-Fi | `skills/alfa-awus1900-linux/SKILL.md` | `docs/alfa-awus1900.md` |
+| Desktop workflow | Normal user `sudo` + Sway + foot + tmux + non-root `pi` | `skills/sway-foot-tmux-pi-linux/SKILL.md` | `docs/sway-foot-tmux-pi.md` |
 
 Full end-to-end agent runbook: `docs/agent-tutorial.md`.
 
@@ -82,3 +83,12 @@ Full end-to-end agent runbook: `docs/agent-tutorial.md`.
 - Optional automatic Alfa ↔ built-in Wi-Fi handoff: `/usr/local/sbin/alfa-wifi-switch` + systemd + udev (`0bda:8813`), exiting early when `speedbond-bin` is active.
 - USB-C hub `cdc_ether` Ethernet (`enx...`): if NetworkManager loops failed DHCP popups with no cable, set `connection.autoconnect no` (keeps LAN usable on demand). If a Raspberry Pi is directly attached via cable, set `ipv4.method shared` to serve DHCP + NAT.
 - Never pass Wi-Fi passwords in argv, logs, or chat; use `nmcli --ask`.
+
+## 5. Sway + foot + tmux + Non-Root `pi` — Quick Rules
+
+- Do **NOT** remove GNOME unless explicitly requested.
+- Grant `sudo` (`usermod -aG sudo <user>`), install `sway foot tmux`, copy `/etc/sway/config` to `/home/<user>/.config/sway/config`, set `set $term foot tmux new -A -s main`, and `chown -R <user>:<user> /home/<user>/.config/sway`.
+- When `pi` was initially installed as `root`, `/usr/local/bin/pi` symlinks into `0700 /root/.pi/agent/bin/pi` and bundled Node lives only in `/root/.local/share/pi-node/`.
+- **NEVER `chmod 755 /root`.** Instead copy `bin/`, `install/`, bundled `pi-node`, and non-session config (`auth.json`, `models-store.json`, `settings.json`) into `/home/<user>/`, update `/home/<user>/.pi/agent/install/managed-install.json` `entrypoint.path`, set `chown -R <user>:<user>` and `chmod 600` on `auth.json` + `models-store.json`.
+- **CRITICAL:** `rm -f /usr/local/bin/pi` BEFORE writing the multi-user wrapper script (`exec "$HOME/.pi/agent/bin/pi" "$@"`), otherwise writing through the symlink overwrites `/root/.pi/agent/bin/pi`.
+- Verify both `su - <user> -c 'which pi && pi --version'` and root `pi --version`. Full runbook: `skills/sway-foot-tmux-pi-linux/SKILL.md`.

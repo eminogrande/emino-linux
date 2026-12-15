@@ -11,6 +11,7 @@ git clone https://github.com/eminogrande/emino-linux.git /opt/emino-linux
 mkdir -p "$HOME/.agents/skills"
 ln -sfn /opt/emino-linux/skills/nuri-smartcard-ssh "$HOME/.agents/skills/nuri-smartcard-ssh"
 ln -sfn /opt/emino-linux/skills/alfa-awus1900-linux "$HOME/.agents/skills/alfa-awus1900-linux"
+ln -sfn /opt/emino-linux/skills/sway-foot-tmux-pi-linux "$HOME/.agents/skills/sway-foot-tmux-pi-linux"
 ln -sfn /opt/emino-linux/skills/session-to-agent-kit "$HOME/.agents/skills/session-to-agent-kit"
 ```
 
@@ -22,6 +23,7 @@ Reload or start a new agent session (`Pi`, `Claude Code`, `Codex`, `Omarchy`).
 |---|---|---|---|---|
 | `076b:5422` | Nuri Card OpenSSH (`ecdsa-sk` via PC/SC or on-card PIV via `opensc-pkcs11`) | [`skills/nuri-smartcard-ssh/SKILL.md`](skills/nuri-smartcard-ssh/SKILL.md) | [`docs/nuri-smartcard-ssh.md`](docs/nuri-smartcard-ssh.md) | **Omarchy** (Linux 7.3.6, OpenSSH 10.6p2, OMNIKEY 5422 NFC): FIDO2 E2E verified 2026-12-14. **Debian 13 trixie** (Linux 6.12, OpenSSH 10.0p2): FIDO2 host stack + Linux `.so` verified 2026-12-14; on-card PIV `opensc-pkcs11` key extraction & server key acceptance verified 2026-12-15 (no local handle file required). |
 | `0bda:8813` | Alfa AWUS1900 / RTL8814AU USB Wi-Fi | [`skills/alfa-awus1900-linux/SKILL.md`](skills/alfa-awus1900-linux/SKILL.md) | [`docs/alfa-awus1900.md`](docs/alfa-awus1900.md) | **Omarchy** (Linux 7.3.6, in-tree `rtw88_8814au`, USB-C hub): verified 2026-12-14. **Debian 13 trixie** (Linux 6.12, `lwfinger/rtw88` DKMS, auto-switch, USB-C hub + direct USB3): verified 2026-12-15. |
+| — | Normal user `sudo` + Sway + `foot` + `tmux` + non-root `pi` migration | [`skills/sway-foot-tmux-pi-linux/SKILL.md`](skills/sway-foot-tmux-pi-linux/SKILL.md) | [`docs/sway-foot-tmux-pi.md`](docs/sway-foot-tmux-pi.md) | **Debian 13 trixie** (Linux 6.12, `sway 1.10.1-2`, `foot 1.21.0-2`, `tmux 3.5a-3`, `pi 1.10.0` + `pi-node` v22.24.0): verified 2026-12-15 (GNOME retained; interactive Sway GUI launch `UNVERIFIED`). |
 | — | Deterministic agent runbook & failure map | Both skills above | [`docs/agent-tutorial.md`](docs/agent-tutorial.md) | Agent-UX reference |
 | — | Turn any agent session into a reusable Agent Kit (`SKILL.md` + `AGENTS.md` + runbook) | [`skills/session-to-agent-kit/SKILL.md`](skills/session-to-agent-kit/SKILL.md) | — | Meta-skill for capturing repeatable life/work workflows |
 
