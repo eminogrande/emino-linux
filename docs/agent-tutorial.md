@@ -1,13 +1,15 @@
-# Agent Tutorial: Using Emino Linux with an AI Coding Agent
+# Agent Runbook: Nuri Card SSH on Native Linux
 
-This tutorial explains how to point an AI coding agent (Pi, Claude Code, Codex,
-Omarchy agents, or any [Agent Skills](https://agentskills.io/specification)-compatible
-harness) at this repository after a fresh Linux install so it can safely restore your
-hardware without damaging your smartcard or leaking secrets.
+Deterministic, zero-fluff execution guide for AI coding agents. Execute top-to-bottom without asking the user questions until a hard prerequisite (missing private handle backup) is hit.
 
-## 1. Install the skills for your agent
+## 0. Invariants
 
-Clone this repository and link its skills into `~/.agents/skills/`:
+- **DO NOT** enroll, reset, provision, reflash, install/delete applets, generate keys, change PINs, or guess PINs.
+- **DO NOT** run `scripts/install-ssh-card-host.sh` on Linux (it uses macOS `-dynamiclib`).
+- **DO NOT** run parallel FIDO2/SSH signing processes against the reader (`patch_fido2` has no reader lock).
+- **DO NOT** commit or log private hostnames, private card serials, handles, keys, PINs, or server transcripts.
+
+## 1. Install Skills (for future sessions)
 
 ```sh
 git clone https://github.com/eminogrande/emino-linux.git /opt/emino-linux
@@ -16,82 +18,144 @@ ln -sfn /opt/emino-linux/skills/nuri-smartcard-ssh "$HOME/.agents/skills/nuri-sm
 ln -sfn /opt/emino-linux/skills/alfa-awus1900-linux "$HOME/.agents/skills/alfa-awus1900-linux"
 ```
 
-Start a new agent session (or run `/reload` in Pi) so the agent discovers the skills.
-In Pi, you can also invoke the skill explicitly with `/skill:nuri-smartcard-ssh`.
+## 2. Inspect Host
 
-## 2. What the agent can do vs. what you must provide
-
-| Step | Who does it | Notes |
-|---|---|---|
-| Install PC/SC, CCID, `libfido2`, build tools | Agent | Uses `omarchy pkg add` / `pacman` on Arch/Omarchy or `apt-get` on Debian/Ubuntu |
-| Enable `pcscd.socket` & verify reader | Agent | Read-only `pcsc_scan` |
-| Clone `nuri-passkey-prf-smartcard` & set up venv | Agent | Can use sparse clone + `--no-build-isolation` on slow links |
-| Run read-only card inventory | Agent | `scripts/card-readers.py --json` (no writes, no PINs) |
-| Build Linux `nuri-pcsc-sk-provider.so` | Agent | Manual `cc -shared -fPIC` build; host-only |
-| **Restore existing SSH credential handle** | **You** | Copy your private backup (`id_nuri_pcsc_sk` + `.pub`, mode `0600`/`0644`) onto the machine |
-| Configure `~/.ssh/config` & verify locally | Agent | Runs `ssh-keygen -Y sign` and `-Y verify` using the restored handle |
-| Run one non-destructive SSH check | Agent | Runs `ssh -o BatchMode=yes ... <alias> true` |
-| Authenticate `gh` CLI (`gh auth login`) | **You** | Interactive browser/device-code flow; never paste tokens into public repos |
-
-**Important:** The physical Nuri Card alone is not enough for the current non-resident
-FIDO2 SSH path (`sk_load_resident_keys` returns an empty list). If the agent stops and
-asks for your existing credential-handle backup, **that is the expected safe behavior** —
-do not instruct it to run `ssh-keygen -t ecdsa-sk` as a recovery shortcut.
-
-## 3. Prompt templates
-
-### Restore Nuri Card SSH on a fresh Linux machine
-
-```text
-Use the nuri-smartcard-ssh skill and read docs/nuri-smartcard-ssh.md.
-Set up the PC/SC stack, identify my connected Nuri Card read-only, build the
-Linux OpenSSH SK provider, and wait for me to place my existing SSH credential
-handle in ~/.ssh before running local and remote verification. Do not enroll,
-reset, or modify the card.
+```sh
+cat /etc/os-release
+uname -a
+ssh -V
+lsusb | grep -E '076b:5422|0bda:8813'
+ldd /usr/lib/openssh/ssh-sk-helper 2>/dev/null || ldd /usr/lib/ssh/ssh-sk-helper
 ```
 
-### Finish SSH verification after restoring your handle
+## 3. Install PC/SC + Build Dependencies
 
-```text
-I placed my existing handle at ~/.ssh/id_nuri_pcsc_sk (mode 600) and .pub (mode 644).
-Configure an SSH host block pointing to the built nuri-pcsc-sk-provider.so, run the
-local ssh-keygen -Y sign/verify test, and verify login with one no-op `true` command.
-```
-
-## 4. Distro-specific quick reference
-
-### Arch / Omarchy (verified 2026-12-14 end-to-end)
-
+**Arch / Omarchy (E2E verified 2026-12-14):**
 ```sh
 omarchy pkg add pcsclite ccid pcsc-tools libfido2
 sudo systemctl enable --now pcscd.socket
 ```
 
-### Debian 13 (trixie) (host stack, inventory, and provider build verified 2026-12-14; handle sign/SSH unverified until handle restored)
-
+**Debian 13 (trixie) / Ubuntu (host stack, inventory, provider build verified 2026-12-14):**
 ```sh
 sudo apt-get update
-sudo apt-get install -y pcscd libccid pcsc-tools libpcsclite-dev \
-  libfido2-1 python3-venv python3-pip python3-dev swig build-essential
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+  pcscd libccid pcsc-tools libpcsclite-dev libfido2-1 \
+  python3-venv python3-pip python3-dev swig build-essential
 sudo systemctl enable --now pcscd.socket
 ```
 
-If `pyscard` times out downloading a `swig` wheel inside pip's isolated build
-environment on a slow link, install `setuptools` into the venv from Debian's local
-wheels and build with `--no-build-isolation` using system `swig`:
-
+Verify reader visibility (read-only):
 ```sh
-.build/card-v1-python/bin/pip install --no-index --find-links /usr/share/python-wheels setuptools
-.build/card-v1-python/bin/pip install --no-build-isolation --resume-retries 10 \
-  --timeout 120 --disable-pip-version-check -r requirements-card-v1.txt
-sha256sum requirements-card-v1.txt | awk '{print $1}' > .build/card-v1-python/.nuri-card-requirements-sha256
+timeout 5s pcsc_scan -n || true
 ```
 
-## 5. Safety checklist for agents
+## 4. Clone Provider Repo & Build Pinned Python Venv
 
-Before finishing any session that touches this repo or the card, confirm:
+Use sparse checkout to stay fast on slow/flaky links:
+```sh
+git -c http.version=HTTP/1.1 clone --depth 1 --filter=blob:none --no-checkout \
+  https://github.com/nuri-com/nuri-passkey-prf-smartcard.git /opt/nuri-passkey-prf-smartcard
+cd /opt/nuri-passkey-prf-smartcard
+git sparse-checkout set --no-cone \
+  '/scripts/**' '/requirements*' '/docs/ssh-smartcard.md' '/docs/ssh-linux.md' '/skills/**'
+git checkout
+```
 
-1. **No card writes:** No enrollment, reset, provisioning, reflashing, applet install/delete, or PIN change occurred.
-2. **No secrets in git:** No private hostnames, IP addresses, private card serials, credential handles, private keys, PINs, or server transcripts were added to tracked files.
-3. **Bounded claims:** Distinguish what was actually executed and verified on this host/distro from what remains **UNVERIFIED**.
-4. **Card removal reminder:** Remind the user that card presence is not fresh touch/PIN approval under the current SSH bridge; remove the card when it must not sign.
+Build venv:
+```sh
+scripts/run-card-python.sh -c 'import fido2, smartcard; print("OK")'
+```
+
+**Debian slow-link fallback** (if pip stalls downloading a `swig` wheel inside build isolation):
+```sh
+python3 -m venv .build/card-v1-python
+.build/card-v1-python/bin/pip install --no-index --find-links /usr/share/python-wheels setuptools
+.build/card-v1-python/bin/pip install --no-build-isolation --resume-retries 10 --timeout 120 \
+  --disable-pip-version-check -r requirements-card-v1.txt
+sha256sum requirements-card-v1.txt | awk '{print $1}' > .build/card-v1-python/.nuri-card-requirements-sha256
+scripts/run-card-python.sh -c 'import fido2, smartcard; print("OK")'
+```
+
+## 5. Read-Only Card Inventory
+
+```sh
+unset FIDO2_PCSC_INDEX FIDO2_DEVICE_INDEX
+scripts/run-card-python.sh scripts/card-readers.py --json
+```
+
+**Pass condition:** At least one reader reports `"card": true` and `"FIDO2"` in `"applets"`.
+If OMNIKEY 5422 contact slot reports `"error": "TRANSPORT"` while `OMNIKEY 5422CL` (NFC) passes, continue using NFC.
+
+## 6. Build Linux OpenSSH SK Provider
+
+```sh
+mkdir -p dist
+ROOT="$PWD"
+PROVIDER="$ROOT/dist/nuri-pcsc-sk-provider.so"
+
+cc -shared -fPIC -fvisibility=hidden -Wall -Wextra -O2 \
+  "-DNURI_PCSC_SK_HELPER=\"$ROOT/scripts/ssh-pcsc-sk-helper.py\"" \
+  "-DNURI_PCSC_SK_PYTHON=\"$ROOT/.build/card-v1-python/bin/python\"" \
+  -o "$PROVIDER" "$ROOT/scripts/ssh-pcsc-sk-provider.c"
+
+nm -D --defined-only "$PROVIDER"
+```
+
+**Pass condition:** Exports `sk_api_version`, `sk_enroll`, `sk_sign`, `sk_load_resident_keys`.
+Absolute helper/Python paths are compiled in — rebuild if `/opt/nuri-passkey-prf-smartcard` moves.
+
+## 7. Check for Existing SSH Handle (STOP Gate)
+
+Check `~/.ssh/` (and `/home/*/.ssh/` if running as root) for the existing private handle (`0600`) and `.pub` (`0644`).
+
+- **If missing:** **STOP.** Report completed steps (1–6), provider path (`/opt/nuri-passkey-prf-smartcard/dist/nuri-pcsc-sk-provider.so`), and request the user to restore their existing handle backup + target host/user. Do NOT enroll a replacement key.
+- **If present:** Proceed to steps 8–9.
+
+## 8. Configure SSH & Verify Locally
+
+Ensure host block in `~/.ssh/config` sets:
+```sshconfig
+Host <alias>
+  HostName <host>
+  User <user>
+  IdentityFile <path-to-existing-handle>
+  SecurityKeyProvider /opt/nuri-passkey-prf-smartcard/dist/nuri-pcsc-sk-provider.so
+  IdentitiesOnly yes
+  ConnectTimeout 15
+```
+
+Local signature proof (no remote connection; may increment authenticator counter):
+```sh
+KEY="$HOME/.ssh/<handle>"
+PROVIDER="/opt/nuri-passkey-prf-smartcard/dist/nuri-pcsc-sk-provider.so"
+TEST_DIR="$(mktemp -d)"
+printf '%s\n' 'Nuri Card existing SSH credential test' > "$TEST_DIR/message"
+ssh-keygen -w "$PROVIDER" -Y sign -f "$KEY" -n nuri-card-test "$TEST_DIR/message"
+{ printf 'nuri-test '; cat "$KEY.pub"; } > "$TEST_DIR/allowed_signers"
+ssh-keygen -Y verify -f "$TEST_DIR/allowed_signers" -I nuri-test -n nuri-card-test \
+  -s "$TEST_DIR/message.sig" < "$TEST_DIR/message"
+```
+
+**Pass condition:** Output contains `Good "nuri-card-test" signature` and exit code `0`.
+
+## 9. Non-Destructive Remote SSH Proof
+
+```sh
+ssh -o BatchMode=yes -o ControlMaster=no -o ControlPath=none \
+  -o ConnectTimeout=15 <alias> true
+```
+
+**Pass condition:** Exit code `0` using `publickey`.
+
+## 10. Failure Map
+
+| Symptom | Fix |
+|---|---|
+| `libfido2.so.1: cannot open shared object file` | Install `libfido2` (Arch) / `libfido2-1` (Debian). |
+| `-dynamiclib` compiler error | Use manual `cc -shared -fPIC` command in Step 6. |
+| `SecurityKeyProvider` under `/Users/...` | Replace with `/opt/nuri-passkey-prf-smartcard/dist/nuri-pcsc-sk-provider.so`. |
+| `pyscard` pip timeout on slow link | Use Debian `--no-build-isolation` + system `swig` fallback in Step 4. |
+| `NO_DEVICE` | Verify `pcscd.socket`, run Step 5 inventory, `unset FIDO2_PCSC_INDEX FIDO2_DEVICE_INDEX`, stop parallel SSH workers. |
+| Contact slot unresponsive, NFC works | Keep card on NFC pad; do not touch card state. |
+| Handle missing or rejected | STOP; verify backup provenance. Never run `ssh-keygen -t ecdsa-sk`. |
