@@ -26,18 +26,30 @@ explicit operation, not a recovery technique.
    OpenSSH's PIN argument. PIV via `opensc-pkcs11.so` is a separate key path and
    may request PIV authorization. Never use PIV troubleshooting to explain FIDO2
    behavior, or vice versa.
-3. Never run `ssh-keygen -t ecdsa-sk` to replace an existing handle. Restore the
+3. **The FIDO2 private file is not a normal private scalar.** For this provider it
+   contains the OpenSSH security-key wrapper and the non-resident credential handle
+   needed by the card. The matching `.pub` file contains only the public key, but
+   keep both: OpenSSH uses the private file plus handle to sign, while the `.pub`
+   file identifies the credential and is needed to authorize the same key on a
+   server. Never reconstruct either file from a remembered fingerprint.
+4. **Search authorized private backups before stopping:** inspect private backup
+   repositories and offline backups by filenames and public-key fingerprints only;
+   never print or paste the private file contents. A private backup may contain
+   several old candidates, so compare each `.pub` fingerprint to the target
+   server's authorized keys. The matching private file and `.pub` must be restored
+   as a pair with modes `0600` and `0644`.
+5. Never run `ssh-keygen -t ecdsa-sk` to replace an existing handle. Restore the
    exact handle and `.pub` file from an authorized private backup.
-4. The card and wrapped credential handle are both required for non-resident FIDO2.
+6. The card and wrapped credential handle are both required for non-resident FIDO2.
    Preserve private handles with mode `0600`; never publish them or print contents.
-5. Confirm the expected card CPLC serial and `FIDO2` applet with read-only
+7. Confirm the expected card CPLC serial and `FIDO2` applet with read-only
    inventory. A generic NFC ATR is not unique identification.
-6. A signature test can advance the authenticator counter. Use only an existing
+8. A signature test can advance the authenticator counter. Use only an existing
    credential for the user's authorized SSH goal.
-7. Card availability is not fresh human approval. The FIDO2 bridge does not
+9. Card availability is not fresh human approval. The FIDO2 bridge does not
    guarantee a fresh touch, PIN, or fingerprint. Remove the card when signing must
    stop.
-8. Keep private hosts, card serials, handles, PINs, and server transcripts out of
+10. Keep private hosts, card serials, handles, PINs, and server transcripts out of
    public repos and logs.
 
 ## Recovery workflow
