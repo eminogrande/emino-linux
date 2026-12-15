@@ -1,94 +1,137 @@
 ---
 name: learn-from-session
-description: Distill a completed or in-progress coding agent session—including every failure, workaround, safety rule, and verified command—into reusable, zero-fluff Agent Skills (SKILL.md), root AGENTS.md, deterministic runbooks, and README entrypoints, then install and push to Git so future agents execute without asking avoidable questions. Use whenever the user asks to learn from a session, remember what we solved, create a skill or agent tutorial, or optimize a repo for agent-UX.
+description: Convert a completed coding session into verified project code, README, CHANGELOG, AGENTS.md, runbooks, skills, memory, and trainer datasets; create or link the correct GitHub repository when project work is not yet published; push the complete project and mirror learnings into agent-fine-tuning. Use after meaningful fixes, implementations, discoveries, operator corrections, or when the user asks to preserve a session.
 metadata:
   created: "2026-12-15"
   updated: "2026-12-15"
-  scope: "global"
+  scope: global
   source_repo: "eminogrande/agent-fine-tuning"
 ---
 
 # `learn-from-session`
 
-Convert raw problem-solving sessions into deterministic, zero-fluff agent artifacts so future agents execute the workflow end-to-end with zero unnecessary questions.
+AUDIENCE: AI CODING AGENTS ONLY. Zero fluff.
 
 ## 1. Hard Invariants
 
-1. **Zero secrets in artifacts.** Before writing or committing any file, scrub private hostnames/IPs, API keys, tokens, passwords, private keys/handles, personal transcripts, and private identifiers. Replace with explicit `<placeholder>` tokens.
-2. **Preserve only verified truth.** Every command, path, and workaround must come from what actually worked. Tag anything not executed on the current environment as `UNVERIFIED` with the test date.
-3. **Never delete safety boundaries.** If a step failed because of a missing human prerequisite (backup file, OAuth approval, physical action), encode it as an explicit **STOP gate**—never invent a destructive shortcut.
-4. **Explicit skill creation gate:**
-   - **CREATE new `SKILL.md`:** ONLY when the workflow is repeatable across future sessions/machines AND has non-obvious steps, flags, traps, or safety invariants.
-   - **UPDATE existing `SKILL.md`:** When a skill for that trigger already exists (merge new fixes and overwrite stale steps).
-   - **DOC/MEMORY-ONLY (no new skill):** When the session was a one-off fix or decision — update the project's `AGENTS.md`/docs without cluttering `~/.agents/skills/`.
-5. **Project-local + global persistence:** Push project-specific skills and learnings into the active project repository itself (so checking out that repo standalone works), and mirror all skills into your central agent skills hub when one is configured.
-6. **Resolve contradictions cleanly:** Overwrite outdated instructions in place and mark superseded records so future agents never act on stale advice.
-7. **Zero human fluff.** Strip narrative, apologies, and filler prose. Prefer tables, exact shell blocks, explicit pass/fail checks, and `symptom -> fix` maps.
+1. **NOTHING LOCAL-ONLY:** Project-related work MUST be committed and pushed to the project GitHub repository, then mirrored into private `eminogrande/agent-fine-tuning`. Global-only sessions update only the hub.
+2. **PUBLISH COMPLETE PROJECT:** Push code, configuration, tests, docs, README, CHANGELOG, AGENTS.md, runbooks, and applicable project skills—not merely session metadata.
+3. **CREATE/LINK REPOSITORY IF NEEDED:** If project code is not in a Git repository, initialize it and create a GitHub repository. If Git exists without a GitHub remote, create/link the remote and push. Default new repositories to private. STOP if owner, name, or visibility is ambiguous; never guess.
+4. **README + CHANGELOG:** For every project-related run, inspect both. Update `README.md` with purpose, usage, prerequisites, and verification state. Create/update `CHANGELOG.md` with dated factual changes, safety boundaries, and `UNVERIFIED` items.
+5. **NO SECRETS:** Never commit private keys/handles, PINs, passwords, tokens, Wi-Fi/relay credentials, private hostnames/IPs, personal transcripts, or private identifiers. Public repositories require an additional privacy scan.
+6. **VERIFIED ONLY:** Record exact commands/results that ran. Mark untested claims `UNVERIFIED` with date. Preserve STOP gates for missing physical/human prerequisites.
+7. **SKILL GATE:** `CREATE` only for repeatable workflows with non-obvious commands/traps/safety rules; `UPDATE` an existing matching skill; otherwise `MEMORY-ONLY`.
+8. **SUPERSESSION:** Resolve contradictions before writing. Overwrite active skills/preferences; mark contradictory memory/dataset rows `superseded` with bidirectional lifecycle links.
 
-## 2. Phase 1 — Distill the Session
+## 2. Phase 1 — Classify
 
-Extract these 6 items from the session before writing files:
+Before modifying files, explicitly record:
 
-1. **Goal & trigger conditions:** What problem was solved, and what keywords/files/USB IDs/errors should trigger this skill next time?
-2. **Environment facts:** OS/distro, versions, tool paths, repo paths, hardware IDs.
-3. **Golden path:** Exact ordered commands that succeeded, with redundant/failed detours removed.
-4. **Traps & fallbacks:** Every error hit during the session (timeouts, wrong flags, missing libs, permission issues) paired with its exact fix.
-5. **Hard invariants & STOP gates:** Actions forbidden forever + exact conditions where the agent must stop and ask the user for one specific input.
-6. **Verification criteria:** Exact commands and expected outputs (`exit 0`, exported symbols, health check string) that prove success.
+- `PROJECT: <owner/repo or local project>` or `GLOBAL`.
+- `VISIBILITY: public | private | unknown`.
+- `SKILL DECISION: CREATE <name> | UPDATE <name> | MEMORY-ONLY` with reason.
+- `SCOPE: project | general` for each learning.
+- `[symptom -> cause -> verified fix]` traps.
+- Operator catches, misunderstandings, routing decisions, and verification boundaries.
 
-## 3. Phase 2 — Write the 4-Layer Agent Kit
+Identify the project from `pwd`, changed files, package metadata, repository root, and remotes before asking questions:
 
-Generate or update only the layers that fit the target repo:
+```sh
+pwd
+find . -maxdepth 2 -type f | sort | head -200
+git rev-parse --show-toplevel 2>/dev/null || true
+git remote -v 2>/dev/null || true
+```
 
-### Layer A: Portable Agent Skill(s) (`skills/<skill-name>/SKILL.md`)
+## 3. Phase 2 — Complete and Publish the Project
 
-Follow the [Agent Skills specification](https://agentskills.io/specification):
-- Directory name MUST match `name` in YAML frontmatter (lowercase letters, numbers, hyphens, <= 64 chars).
-- `description` (<= 1024 chars) MUST state **both** what the skill does **and** exact trigger situations/errors/keywords.
-- Body structure:
-  1. `# <Title>` (1-line purpose)
-  2. `## Hard Invariants` (numbered NEVER/ALWAYS rules + STOP gates)
-  3. `## Deterministic Execution Sequence` (numbered steps, copy-pasteable commands, explicit pass conditions)
-  4. `## Failure Map` (`| Symptom | Fix |` table from every real failure hit in the session)
-  5. `## Evidence Boundary` (date, OS/versions verified, and what remains `UNVERIFIED`)
+Execute this phase whenever the session produced project code, config, tests, docs, skills, or project-specific learning.
 
-### Layer B: Repository Root Router (`AGENTS.md`)
+### 3.1 Existing repository
 
-For any repository storing the workflow:
-- Keep concise and scannable.
-- Include: **Router table** (how to map detected environment/task -> skill & doc), **Hard Invariants**, and **Fast-path commands**.
-- Explicitly instruct agents: *"Do not ask the user questions that inspecting the host or repo can answer."*
+- Pull/rebase before writing when a remote exists.
+- Confirm repository identity and visibility with `gh repo view <owner>/<repo> --json nameWithOwner,isPrivate,visibility`.
+- Scrub public artifacts before commit.
+- Keep project-specific skills under `skills/<name>/SKILL.md` with `metadata.scope: project` and `metadata.source_repo: <owner/repo>`.
 
-### Layer C: Deterministic Runbook (`docs/agent-tutorial.md` or `docs/<topic>.md`)
+### 3.2 Missing repository
 
-Full copy-pasteable reference for agents pointed at a GitHub URL before local skills are installed:
-- Same invariants, exact distro/OS variants, fallback paths, STOP gates, verification checks, and failure map.
-- Keep strictly consistent with `SKILL.md` and `AGENTS.md` (no contradictory commands or paths).
+After safely inferring identity from project metadata/operator topology:
 
-### Layer D: Concise Entrypoint (`README.md`)
+```sh
+git init
+git add -A
+git diff --cached --check
+git commit -m "<project implementation>"
+gh repo create <owner>/<repo> --private --source=. --remote=origin --push
+```
 
-- Put `**AI Agents: read [AGENTS.md](AGENTS.md) first.**` near the top.
-- Include the 3-line `~/.agents/skills/` symlink install snippet.
-- Provide a compact index table linking each skill, runbook, and verified status.
+Use `--public` only when public visibility is explicitly established. If identity or visibility is unclear: STOP and request exactly that decision.
 
-## 4. Phase 3 — Agent-UX Quality Checklist
+### 3.3 Project-facing artifacts
 
-Before finalizing, verify every item:
+1. Commit all completed code/config/tests.
+2. Update/create `README.md`: purpose, capability, prerequisites, install/run/use commands, verification status.
+3. Update/create `CHANGELOG.md`: dated `Unreleased` or version entry; user-visible changes, fixes, safety boundaries, and unverified checks.
+4. Update `AGENTS.md`, `docs/`, and project skills when they reduce future rediscovery.
+5. Run existing project tests/lint/build/checks; record exact results; label unavailable/manual checks `UNVERIFIED`.
 
-- [ ] Can a brand-new agent with zero chat history execute from top to bottom without asking clarifying questions?
-- [ ] Is every real error from this session captured in the Failure Map with its exact fix?
-- [ ] Does every `SKILL.md` have valid YAML frontmatter, matching folder name, and a high-signal routing `description`?
-- [ ] Are all destructive actions guarded and all human-only prerequisites marked as explicit `STOP` gates?
-- [ ] Are all claims bounded with test date, OS/versions, and `UNVERIFIED` labels where applicable?
-- [ ] Did a secret-hygiene scan confirm zero leaked hostnames, IPs, tokens, keys, handles, or passwords?
+### 3.4 Push complete project
 
-## 5. Phase 4 — Install Locally & Persist to Git
+```sh
+git add -A
+git diff --cached --check
+# run public secret/privacy scan before pushing public repositories
+git commit -m "<concise project change>"
+git -c http.version=HTTP/1.1 push origin <main-branch>
+git status --short
+```
 
-1. **Install skill(s) for local agents:**
-   ```sh
-   mkdir -p "$HOME/.agents/skills"
-   ln -sfn "<repo>/skills/<skill-name>" "$HOME/.agents/skills/<skill-name>"
-   ```
-   (In Pi, tell the user `/reload` loads new skills immediately.)
-2. **Run hygiene grep** across all new/edited files for sensitive strings from the session.
-3. **Commit & push** to the target repository (on `main` or via PR per repo convention) so the workflow is preserved across machines and OS reinstalls.
+Pass: empty status and branch synchronized with GitHub.
+
+## 4. Phase 3 — Persist in Global Hub
+
+```sh
+if [ -d /opt/agent-fine-tuning/.git ]; then
+  git -C /opt/agent-fine-tuning -c http.version=HTTP/1.1 pull --rebase origin main
+else
+  git -c http.version=HTTP/1.1 clone https://github.com/eminogrande/agent-fine-tuning.git /opt/agent-fine-tuning
+fi
+```
+
+1. Audit `preferences.md`, `skills/`, `memory/index.jsonl`, and datasets for contradictions/supersession.
+2. Mirror every global and project skill into `skills/<name>/SKILL.md`; preserve scope/source metadata; update the hub README skill index.
+3. Append `memory/projects/<project>/YYYY-MM-DD-<slug>.md` and `memory/index.jsonl`.
+4. Update generalized rules in `preferences.md`.
+5. Append validated rows to `dataset/sessions.jsonl`, `sft_orchestration.jsonl`, `dpo_preferences.jsonl`, and `decision_routing.jsonl` as applicable. Training rows require `status`, lifecycle fields, and `scope: general|project`.
+6. Filter superseded rows out of training; never mix eval prompts into training.
+
+## 5. Phase 4 — Install, Validate, Push Hub
+
+```sh
+mkdir -p "$HOME/.agents/skills"
+for d in /opt/agent-fine-tuning/skills/*/; do
+  ln -sfn "${d%/}" "$HOME/.agents/skills/$(basename "$d")"
+done
+python3 /opt/agent-fine-tuning/scripts/validate_datasets.py
+cd /opt/agent-fine-tuning
+git add -A
+git diff --cached --check
+git commit -m "<session learning summary>"
+git -c http.version=HTTP/1.1 push origin main
+git status --short
+```
+
+If authentication is missing, use `gh-agent-auth`. Do not declare success until the project repository (if applicable) AND the hub are pushed and clean.
+
+## 6. Pass Criteria
+
+- [ ] Project/global classification recorded.
+- [ ] Explicit `CREATE` / `UPDATE` / `MEMORY-ONLY` decision recorded.
+- [ ] Project repository exists or STOP reason recorded.
+- [ ] Complete project code and artifacts pushed.
+- [ ] Project README and CHANGELOG updated.
+- [ ] Project-specific skills pushed and mirrored.
+- [ ] Hub memory, preferences, and applicable datasets updated.
+- [ ] Validator exits 0; no secrets or train/eval leakage.
+- [ ] Both repositories clean and synchronized with GitHub.
