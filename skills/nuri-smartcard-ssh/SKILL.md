@@ -53,6 +53,21 @@ omarchy pkg add pcsclite ccid pcsc-tools libfido2
 sudo systemctl enable --now pcscd.socket
 ```
 
+Debian 13 (trixie) packages (host stack, read-only inventory, and provider build
+verified 2026-12-14; handle sign and remote SSH remain **UNVERIFIED** on Debian 13
+until tested with an existing handle):
+
+```sh
+sudo apt-get update
+sudo apt-get install -y pcscd libccid pcsc-tools libpcsclite-dev \
+  libfido2-1 python3-venv python3-pip python3-dev swig build-essential
+sudo systemctl enable --now pcscd.socket
+```
+
+On slow links where `pyscard` times out downloading a `swig` wheel inside pip build
+isolation, install `setuptools` from `/usr/share/python-wheels` and run pip with
+`--no-build-isolation` so it uses system `swig` directly.
+
 On another distro, use equivalent packages and its service manager. If systemd uses
 `pcscd.service` instead of socket activation, follow the distro's path. Label that
 environment unverified until tested.
