@@ -14,8 +14,13 @@ Convert raw problem-solving sessions into deterministic, zero-fluff agent artifa
 1. **Zero secrets in artifacts.** Before writing or committing any file, scrub private hostnames/IPs, API keys, tokens, passwords, private keys/handles, personal transcripts, and private identifiers. Replace with explicit `<placeholder>` tokens.
 2. **Preserve only verified truth.** Every command, path, and workaround must come from what actually worked. Tag anything not executed on the current environment as `UNVERIFIED` with the test date.
 3. **Never delete safety boundaries.** If a step failed because of a missing human prerequisite (backup file, OAuth approval, physical action), encode it as an explicit **STOP gate**—never invent a destructive shortcut.
-4. **One skill per distinct trigger.** If the session covered multiple independent capabilities (e.g., hardware setup + deployment + auth), create separate `skills/<name>/SKILL.md` directories so each `description` routes cleanly.
-5. **Zero human fluff.** Strip narrative, apologies, and filler prose. Prefer tables, exact shell blocks, explicit pass/fail checks, and `symptom -> fix` maps.
+4. **Explicit skill creation gate:**
+   - **CREATE new `SKILL.md`:** ONLY when the workflow is repeatable across future sessions/machines AND has non-obvious steps, flags, traps, or safety invariants.
+   - **UPDATE existing `SKILL.md`:** When a skill for that trigger already exists (merge new fixes and overwrite stale steps).
+   - **DOC/MEMORY-ONLY (no new skill):** When the session was a one-off fix or decision — update the project's `AGENTS.md`/docs without cluttering `~/.agents/skills/`.
+5. **Project-local + global persistence:** Push project-specific skills and learnings into the active project repository itself (so checking out that repo standalone works), and mirror all skills into your central agent skills hub when one is configured.
+6. **Resolve contradictions cleanly:** Overwrite outdated instructions in place and mark superseded records so future agents never act on stale advice.
+7. **Zero human fluff.** Strip narrative, apologies, and filler prose. Prefer tables, exact shell blocks, explicit pass/fail checks, and `symptom -> fix` maps.
 
 ## 2. Phase 1 — Distill the Session
 
