@@ -69,13 +69,16 @@ Full end-to-end agent runbook: `docs/agent-tutorial.md`.
    nm -D --defined-only "$ROOT/dist/nuri-pcsc-sk-provider.so"
    ```
    Require all 4 exports: `sk_api_version`, `sk_enroll`, `sk_sign`, `sk_load_resident_keys`.
-7. **Locate existing SSH handle:** Check `~/.ssh/` (and `/home/*/.ssh/` if root).
-   - **If missing:** STOP. Report completed steps + provider path + exact requirement (existing handle `0600` + `.pub` `0644`).
+7. **Locate existing SSH handle (or use on-card PIV):** Check `~/.ssh/` (and `/home/*/.ssh/` if root).
+   - **If FIDO2 handle is missing AND `"PIV"` is in `"applets"`:** Check read-only `scripts/run-card-python.sh scripts/card-piv-setup.py --list-piv`. If provisioned, install `opensc-pkcs11` and read the on-card public key with `ssh-keygen -D /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so` (zero local handle files required; uses `PKCS11Provider /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so` + user-entered PIV PIN — never guess PIN). If the server only authorized the FIDO2 handle, **STOP** and offer either restoring the handle or authorizing the PIV public key once on the server.
+   - **If FIDO2 handle is missing and no PIV:** STOP. Report completed steps + provider path + exact requirement (existing handle `0600` + `.pub` `0644`).
    - **If present:** Configure `SecurityKeyProvider /opt/nuri-passkey-prf-smartcard/dist/nuri-pcsc-sk-provider.so` and `IdentitiesOnly yes`, run local `ssh-keygen -w "$PROVIDER" -Y sign` + `-Y verify` (require `Good "nuri-card-test" signature`), then run one serialized no-op check:
      `ssh -o BatchMode=yes -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=15 <alias> true`
 
 ## 4. Alfa AWUS1900 — Quick Rules
 
 - Inspect `lsusb` (`0bda:8813`) and `ip link` / `nmcli device status` first; USB port moves rename interfaces.
-- Prefer in-tree `rtw88_8814au` before installing DKMS drivers.
+- Prefer in-tree `rtw88_8814au` (Linux 6.16+). On older kernels (e.g. Debian 13 Linux 6.12), install `lwfinger/rtw88` via DKMS + `make install_fw` + `rtw88.conf` (not legacy `morrownr/8814au`).
+- Optional automatic Alfa ↔ built-in Wi-Fi handoff: `/usr/local/sbin/alfa-wifi-switch` + systemd + udev (`0bda:8813`), exiting early when `speedbond-bin` is active.
+- USB-C hub `cdc_ether` Ethernet (`enx...`): if NetworkManager loops failed DHCP popups with no cable, set `connection.autoconnect no` (keeps LAN usable on demand). If a Raspberry Pi is directly attached via cable, set `ipv4.method shared` to serve DHCP + NAT.
 - Never pass Wi-Fi passwords in argv, logs, or chat; use `nmcli --ask`.
