@@ -3,7 +3,7 @@ name: nuri-smartcard-ssh
 description: Restore and troubleshoot existing Nuri FIDO2 ECDSA-SK SSH credentials on native Linux. Use after an OS reinstall or when moving card SSH to a new machine, and for missing libfido2, macOS -dynamiclib build errors, NO_DEVICE, contact versus NFC reader issues, stale provider paths, local signature tests, and safe no-op SSH checks. Recovery never enrolls, resets, provisions, or generates replacement credentials.
 metadata:
   created: "2026-12-14"
-  verified: "2026-12-15; Omarchy Linux 7.3.6 (FIDO2 ecdsa-sk) & Debian 13 trixie Linux 6.12 (PIV opensc-pkcs11)"
+  verified: "2026-12-16; Omarchy Linux 7.3.6 (FIDO2 ecdsa-sk), Debian 13 trixie Linux 6.12 (PIV opensc-pkcs11 2026-12-15; FIDO2 ecdsa-sk handle sign + remote publickey SSH 2026-12-16)"
 ---
 
 # Nuri smartcard SSH recovery on native Linux
@@ -73,8 +73,9 @@ sudo systemctl enable --now pcscd.socket
 ```
 
 Debian 13 (trixie) packages (host stack, read-only inventory, and provider build
-verified 2026-12-14; handle sign and remote SSH remain **UNVERIFIED** on Debian 13
-until tested with an existing handle):
+verified 2026-12-14; existing-handle sign, independent verify, and one
+existing-server `publickey` no-op login verified 2026-12-16 with OpenSSH `10.0p2`
+and OMNIKEY 5422 contactless behind a USB-C hub):
 
 ```sh
 sudo apt-get update
@@ -105,6 +106,10 @@ scripts/run-card-python.sh scripts/card-readers.py --json
 
 If a dual-interface reader has an unresponsive contact slot but working NFC, use
 the interface that passes inventory. Do not reset or reflash in response.
+
+A reader behind a USB-C hub can enumerate late: if `lsusb`/inventory show no
+reader although it is plugged in, re-check after re-plugging/waiting before
+diagnosing the card.
 
 Leave explicit indices unset unless deliberately choosing a device:
 
@@ -150,6 +155,13 @@ Restore the private host config separately. Preserve its identity selections and
 unrelated host blocks. Replace only host-side settings needed on this machine,
 including stale macOS `SecurityKeyProvider` paths.
 
+For a server that is new to this machine, read the documented private host config
+(the private backup's `ssh/config` or equivalent) for the exact `User` and
+authorized `IdentityFile` order before attempting login. Never guess usernames:
+a valid local signature still yields `Permission denied (publickey)` for the
+wrong account. Match handles to backup candidates by `.pub` fingerprint, not
+basename; the same credential can carry different filenames per machine.
+
 Inspect without connecting:
 
 ```sh
@@ -194,6 +206,11 @@ zero and `publickey` authentication. `StrictHostKeyChecking=accept-new` records 
 first-seen key but does not independently verify it. A missing `ssh-askpass`
 notification was non-fatal in the verified run when authentication succeeded.
 
+`known_hosts` is keyed by the connection-time name. If a host block sets
+`HostName <IP>`, verification can fail although a hostname entry exists. Compare
+the IP's presented key (`ssh-keyscan`) with the recorded hostname key
+(`ssh-keygen -F <hostname>`) and add the IP entry only on an exact match.
+
 ### Alternative: On-card PIV SSH (`opensc-pkcs11.so`, zero local handle files)
 
 If the card has the **NIST PIV** applet provisioned (verified with read-only
@@ -237,6 +254,9 @@ in the user's terminal.
 | `-dynamiclib` rejected | Use `-shared -fPIC` manual build. |
 | Provider under `/Users/` | Point to new Linux `.so`; preserve handles. |
 | `NO_DEVICE` | Check PC/SC/inventory, unset indices, serialize sessions. |
+| No reader in `lsusb` although plugged via USB-C hub | Hub enumeration lag; re-check after re-plugging before card diagnosis. |
+| `Permission denied (publickey)` with passing local sign test | Wrong account or unauthorized key; consult documented private host config for `User`/`IdentityFile`; do not enroll or brute-force accounts. |
+| `Host key verification failed` after adding `HostName` IP | `known_hosts` holds hostname only; add IP entry only after exact key match. |
 | Contact fails but NFC works | Use NFC; diagnose contact separately without card writes. |
 | Handle rejected | Verify CPLC identity and backup provenance; stop. |
 | Parallel SSH hangs | Stop competing helpers; use one session or one managed master. |
@@ -253,4 +273,13 @@ OMNIKEY 5422 contactless, source revision
 `d4fe787e0b5916f97eb89657d9d2a536d5b19a1c`.
 
 No enrollment, reset, provisioning, applet/PIN change, or key generation occurred.
+
+On 2026-12-16 the same workflow passed on Debian 13 trixie (Linux `6.12`,
+OpenSSH `10.0p2`): read-only inventory over OMNIKEY 5422 contactless behind a
+USB-C hub (contact slot `TRANSPORT`), existing-handle local sign + independent
+verify, and one existing-server `publickey` no-op login (`true`, exit 0). The
+authorized account and identity order came from the operator's documented
+private host-config backup; an initial wrong-username attempt was denied before
+that consultation.
+
 Other distros, versions, readers, cards, and aliases remain **UNVERIFIED**.

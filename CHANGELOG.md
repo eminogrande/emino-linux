@@ -1,0 +1,19 @@
+# Changelog
+
+## 2026-12-16
+
+- Nuri Card SSH: Debian 13 trixie FIDO2 `ecdsa-sk` path now verified end-to-end
+  (existing-handle local sign + independent OpenSSH verify + one existing-server
+  `publickey` no-op login, OpenSSH 10.0p2, OMNIKEY 5422 contactless behind a
+  USB-C hub). Previously Debian FIDO2 handle sign/remote SSH were `UNVERIFIED`.
+- Guide + skill: new recovery rules — consult the documented private host-config
+  backup for exact `User`/`IdentityFile` before attempting a new host (never guess
+  usernames); match restored handles by `.pub` fingerprint, not basename.
+- Guide + skill: `known_hosts` hostname-vs-`HostName`-IP trap — add an IP entry
+  only after confirming the presented key exactly matches the recorded hostname
+  key.
+- Guide + skill: USB-C hub reader enumeration lag; contact-slot `TRANSPORT` with
+  working contactless is expected on OMNIKEY 5422, use the working interface.
+- Safety boundaries unchanged: no enrollment, reset, provisioning, applet/PIN
+  change, or key generation during recovery.
+- `UNVERIFIED`: other distros, OpenSSH versions, readers, cards, and host aliases.

@@ -1,6 +1,8 @@
 # Restore existing Nuri Card SSH access on native Linux
 
-Verified on **2026-12-14**. This is a recovery/migration guide for an SSH credential
+Verified on **2026-12-14** (Omarchy) and re-verified end-to-end on **2026-12-16**
+(Debian 13 trixie: existing-handle signature, independent verification, and one
+existing-server `publickey` no-op login). This is a recovery/migration guide for an SSH credential
 that already works on another machine. It does not create or authorize a new key.
 
 ## Before you start
@@ -34,6 +36,7 @@ recovery shortcut.
 | Local proof | Existing ECDSA-SK handle signed; independent OpenSSH verification passed |
 | Live proof | Existing server accepted `publickey` and ran only `true` |
 | Card lifecycle operations | None: no enrollment, reset, provisioning, applet/PIN change, or key generation |
+| Debian 13 re-verification (2026-12-16) | Linux `6.12`, OpenSSH `10.0p2`, OMNIKEY 5422 behind a USB-C hub (contactless); existing handle signed, independent verify passed, existing server accepted `publickey` and ran only `true` |
 
 The contact slot was unresponsive in this particular run while NFC worked. This is
 not proof that every contact-slot problem has the same cause. Other distros,
@@ -184,6 +187,15 @@ install -m 644 /path/to/private-backup/id_nuri_pcsc_sk.pub "$HOME/.ssh/"
 
 Do **not** run `ssh-keygen -t ecdsa-sk` to replace a missing handle during migration.
 
+Before creating a host block for a server that is new to this machine, consult the
+operator's documented private host-config backup (the private backup's `ssh/config`
+or equivalent). It records the exact `User`, authorized `IdentityFile` order, and
+fallback keys per host. Do not guess usernames: a locally valid signature still
+fails with `Permission denied (publickey)` when the account is wrong or the key is
+not authorized there. Match restored handles to backup candidates by `.pub`
+fingerprint, never by basename — the same credential may be stored under different
+filenames on different machines.
+
 Restore your private host configuration separately, or create a host block using
 the existing identity. Example with placeholders:
 
@@ -249,6 +261,12 @@ only records a first-seen host key; it does not independently verify that key. U
 an existing trust source when available. A missing `ssh-askpass` notification was
 non-fatal in the verified run when public-key authentication otherwise succeeded.
 
+`known_hosts` entries are keyed by the name used at connection time. If a later
+host block sets `HostName <IP>`, verification can fail even though the hostname
+entry exists. Before adding an IP entry, confirm the IP presents the **same** host
+key already recorded for the hostname (`ssh-keyscan -t ed25519 <IP>` vs
+`ssh-keygen -F <hostname>`); add the IP entry only on an exact match.
+
 ## Failure map
 
 | Observation | Correct next action |
@@ -257,6 +275,9 @@ non-fatal in the verified run when public-key authentication otherwise succeeded
 | Linux compiler rejects `-dynamiclib` | Use the manual `-shared -fPIC` build above. |
 | Provider path starts with `/Users/` | Point `SecurityKeyProvider` to the new Linux `.so`; keep handles unchanged. |
 | `NO_DEVICE` / `device not found` | Check PC/SC, run read-only inventory, unset FIDO2 indices, and stop competing sessions. |
+| No reader in `lsusb` although plugged into a USB-C hub | Hub enumeration can lag; re-check `lsusb`/`pcsc_scan` after re-plugging before diagnosing the card. |
+| `Permission denied (publickey)` although the local signature test passes | Wrong account or unauthorized key: consult the documented private host config for the exact `User`/`IdentityFile`; do not enroll or guess further accounts. |
+| `Host key verification failed` after adding a `HostName` IP block | `known_hosts` may hold only the hostname; compare the IP's key to the recorded hostname key and add the IP entry only on exact match. |
 | Contact slot unresponsive but NFC works | Use the working NFC interface; diagnose contact separately without modifying the card. |
 | Handle rejected | Verify card identity and handle provenance; stop rather than generate a replacement. |
 | SSH hangs with parallel workers | Serialize sessions; after success, optionally reuse one managed `ControlMaster`. |
