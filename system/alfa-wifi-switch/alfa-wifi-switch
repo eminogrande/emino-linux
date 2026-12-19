@@ -1,0 +1,128 @@
+#!/bin/sh
+set -eu
+
+LOCKFILE=/run/alfa-wifi-switch.lock
+exec 9>"$LOCKFILE"
+flock -x 9
+
+log() {
+  logger -t alfa-wifi-switch -- "$*"
+}
+
+# Wait briefly for USB 2->3 mode switch and NetworkManager device registration
+sleep 2
+
+if pgrep -x speedbond-bin >/dev/null 2>&1; then
+  log "speedbond is active; keeping all Wi-Fi interfaces available for bonding"
+  exit 0
+fi
+
+if ! systemctl is-active --quiet NetworkManager.service; then
+  log "NetworkManager is not active; skipping"
+  exit 0
+fi
+
+find_alfa_if() {
+  for net in /sys/class/net/*; do
+    [ -e "$net/device" ] || continue
+    dev=$(readlink -f "$net/device" 2>/dev/null || true)
+    [ -n "$dev" ] || continue
+    usb_dev=$(dirname "$dev")
+    if [ -r "$usb_dev/idVendor" ] && [ -r "$usb_dev/idProduct" ]; then
+      if [ "$(cat "$usb_dev/idVendor")" = "0bda" ] && [ "$(cat "$usb_dev/idProduct")" = "8813" ]; then
+        printf '%s\n' "${net##*/}"
+        return 0
+      fi
+    fi
+  done
+  return 1
+}
+
+find_internal_wifi() {
+  for net in /sys/class/net/*; do
+    [ -d "$net/wireless" ] || continue
+    subsys=$(basename "$(readlink -f "$net/device/subsystem" 2>/dev/null)" 2>/dev/null || true)
+    if [ "$subsys" = "pci" ]; then
+      printf '%s\n' "${net##*/}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+get_nm_state() {
+  nmcli -t -f DEVICE,STATE device status 2>/dev/null | awk -F: -v dev="$1" '$1 == dev { print $2; exit }'
+}
+
+get_active_uuid() {
+  nmcli -t -f UUID,DEVICE connection show --active 2>/dev/null | awk -F: -v dev="$1" '$2 == dev { print $1; exit }'
+}
+
+ALFA_IF=$(find_alfa_if || true)
+INTERNAL_IF=$(find_internal_wifi || true)
+
+if [ -n "$ALFA_IF" ]; then
+  log "Alfa detected on $ALFA_IF (internal: ${INTERNAL_IF:-none})"
+
+  # Wait up to 10s for NetworkManager to manage the Alfa interface
+  i=0
+  ALFA_STATE=""
+  while [ "$i" -lt 10 ]; do
+    ALFA_STATE=$(get_nm_state "$ALFA_IF")
+    case "$ALFA_STATE" in
+      connected|connecting|disconnected) break ;;
+    esac
+    sleep 1
+    i=$((i + 1))
+  done
+
+  if [ -z "$ALFA_STATE" ] || [ "$ALFA_STATE" = "unmanaged" ] || [ "$ALFA_STATE" = "unavailable" ]; then
+    log "Alfa interface $ALFA_IF not ready in NetworkManager (state=${ALFA_STATE:-missing})"
+    exit 0
+  fi
+
+  ACTIVE_UUID=""
+  if [ -n "$INTERNAL_IF" ]; then
+    ACTIVE_UUID=$(get_active_uuid "$INTERNAL_IF")
+    nmcli device set "$INTERNAL_IF" autoconnect no >/dev/null 2>&1 || true
+    INTERNAL_STATE=$(get_nm_state "$INTERNAL_IF")
+    if [ "$INTERNAL_STATE" = "connected" ] || [ "$INTERNAL_STATE" = "connecting" ]; then
+      log "Disconnecting internal Wi-Fi $INTERNAL_IF"
+      nmcli device disconnect "$INTERNAL_IF" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  nmcli device set "$ALFA_IF" autoconnect yes >/dev/null 2>&1 || true
+
+  if [ "$ALFA_STATE" != "connected" ] && [ "$ALFA_STATE" != "connecting" ]; then
+    # Trigger a scan so NM sees APs immediately
+    nmcli device wifi rescan ifname "$ALFA_IF" >/dev/null 2>&1 || true
+    sleep 1
+    if [ -n "$ACTIVE_UUID" ]; then
+      log "Connecting $ALFA_IF to previous profile UUID $ACTIVE_UUID"
+      if ! nmcli connection up uuid "$ACTIVE_UUID" ifname "$ALFA_IF" >/dev/null 2>&1; then
+        nmcli device connect "$ALFA_IF" >/dev/null 2>&1 || true
+      fi
+    else
+      log "Connecting $ALFA_IF via NetworkManager auto-selection"
+      nmcli device connect "$ALFA_IF" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  # Safety net: if Alfa still didn't connect, re-enable internal Wi-Fi
+  FINAL_STATE=$(get_nm_state "$ALFA_IF")
+  if [ "$FINAL_STATE" != "connected" ] && [ "$FINAL_STATE" != "connecting" ] && [ -n "$INTERNAL_IF" ]; then
+    log "Alfa $ALFA_IF failed to connect (state=$FINAL_STATE); re-enabling $INTERNAL_IF"
+    nmcli device set "$INTERNAL_IF" autoconnect yes >/dev/null 2>&1 || true
+  fi
+else
+  log "Alfa not present; restoring internal Wi-Fi (${INTERNAL_IF:-none})"
+  if [ -n "$INTERNAL_IF" ]; then
+    nmcli device set "$INTERNAL_IF" autoconnect yes >/dev/null 2>&1 || true
+    sleep 1
+    INTERNAL_STATE=$(get_nm_state "$INTERNAL_IF")
+    if [ "$INTERNAL_STATE" = "disconnected" ]; then
+      nmcli device connect "$INTERNAL_IF" >/dev/null 2>&1 || true
+    fi
+  fi
+fi

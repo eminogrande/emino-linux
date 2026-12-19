@@ -1,0 +1,11 @@
+[Unit]
+Description=Switch Wi-Fi between Alfa AWUS1900 and built-in laptop Wi-Fi
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/alfa-wifi-switch
+
+[Install]
+WantedBy=multi-user.target

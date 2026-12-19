@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-19
+
+- Backed up the installed Alfa Wi-Fi auto switch (`/usr/local/sbin/alfa-wifi-switch`,
+  its systemd unit and udev rule) under `system/alfa-wifi-switch/` with install notes.
+  The files were installed locally and had no copy in this repo before.
+
 ## 2026-12-16
 
 - Nuri Card SSH: Debian 13 trixie FIDO2 `ecdsa-sk` path now verified end-to-end

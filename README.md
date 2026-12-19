@@ -27,6 +27,7 @@ Reload or start a new agent session (`Pi`, `Claude Code`, `Codex`, `Omarchy`).
 | — | Deterministic agent runbook & failure map | Both skills above | [`docs/agent-tutorial.md`](docs/agent-tutorial.md) | Agent-UX reference |
 | — | Turn any agent session into reusable zero-fluff skills, `AGENTS.md`, and runbooks | [`skills/learn-from-session/SKILL.md`](skills/learn-from-session/SKILL.md) | — | Meta-skill for capturing repeatable workflows |
 
+- **Alfa Wi-Fi auto switch:** installed script, systemd unit and udev rule in [`system/alfa-wifi-switch/`](system/alfa-wifi-switch/README.md).
 ## Hard Safety Rules
 
 1. **Recovery != enrollment.** Never run `ssh-keygen -t ecdsa-sk`, reset, provision, reflash, change PINs, or guess PINs during recovery.
