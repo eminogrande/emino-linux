@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+# repo-check — read-only health check for the git repositories under one root.
+#
+# Per repository: fetch status, uncommitted and untracked files, unpushed and
+# unpulled commits, stashes, branches without upstream, detached HEAD, linked
+# worktrees. For repositories whose origin is public on GitHub it also searches
+# the tracked files and the full history for the Wi-Fi network name and for
+# private-key headers. Optionally compares installed files with their repo
+# copies, using pairs listed in a private config file.
+#
+# It never changes working trees, branches or commits: no push, merge, reset or
+# file edits. It does fetch, which updates remote-tracking refs. The Wi-Fi name
+# is read at run time and never written to the report, to the log or to this repo.
+
+set -u
+export LC_ALL=C
+
+usage() {
+  cat <<'USAGE'
+Usage: repo-check [-q] [-n] [-s] [-r DIR] [-c FILE]
+  -q  quiet: write the report, print only the summary line
+  -n  no network: skip git fetch and the GitHub visibility lookup
+  -s  strict: exit 1 when there is anything to act on
+  -r  repository root (default: $REPO_CHECK_ROOT or ~/Development/git)
+  -c  config file (default: $REPO_CHECK_CONFIG or ~/.config/repo-check/repo-check.conf)
+  -h  this help
+Read the latest report:  cat ~/.local/state/repo-check/latest.txt
+USAGE
+}
+
+quiet=0 network=1 strict=0
+ROOT=${REPO_CHECK_ROOT:-$HOME/Development/git}
+CONFIG=${REPO_CHECK_CONFIG:-$HOME/.config/repo-check/repo-check.conf}
+STATE=${REPO_CHECK_STATE:-$HOME/.local/state/repo-check}
+
+while getopts ':qnsr:c:h' opt; do
+  case "$opt" in
+    q) quiet=1 ;;
+    n) network=0 ;;
+    s) strict=1 ;;
+    r) ROOT=$OPTARG ;;
+    c) CONFIG=$OPTARG ;;
+    h) usage; exit 0 ;;
+    :) echo "repo-check: -$OPTARG needs a value" >&2; exit 2 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
+
+[ -d "$ROOT" ] || { echo "repo-check: root not found: $ROOT" >&2; exit 2; }
+ROOT=$(cd "$ROOT" && pwd -P) || exit 2
+mkdir -p "$STATE" || exit 2
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/repo-check.XXXXXX") || exit 2
+trap 'rm -rf "$tmp"' EXIT
+: >"$tmp/items"
+
+alert() { printf 'ALERT\t%s\t%s\n' "$1" "$2" >>"$tmp/items"; }
+attn()  { printf 'ATTENTION\t%s\t%s\n' "$1" "$2" >>"$tmp/items"; }
+info()  { printf 'INFO\t%s\t%s\n' "$1" "$2" >>"$tmp/items"; }
+short() { printf '%s' "${1/#$HOME/~}"; }
+
+# --- optional private config ------------------------------------------------
+# allow   <repo>/<path>            reviewed private-key-header hit, do not report
+# pair    <repo>/<path> <installed>
+# pairdir <repo>/<path> <installed> [extras]
+# Paths must not contain spaces.
+declare -A allow=()
+pair_lines=()
+if [ -r "$CONFIG" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%%#*}
+    # shellcheck disable=SC2086
+    set -f; set -- $line; set +f
+    [ $# -ge 1 ] || continue
+    case "$1" in
+      allow) [ $# -ge 2 ] && allow["$2"]=1 ;;
+      pair|pairdir) [ $# -ge 3 ] && pair_lines+=("$1 $2 $3 ${4:-}") ;;
+    esac
+  done <"$CONFIG"
+fi
+
+# --- Wi-Fi network name, kept in memory only --------------------------------
+ssid=""
+if command -v nmcli >/dev/null 2>&1; then
+  while IFS= read -r line; do
+    [ "${line##*:}" = "802-11-wireless" ] || continue
+    s=$(nmcli -g 802-11-wireless.ssid connection show "${line%:*}" 2>/dev/null) || continue
+    if [ "${#s}" -ge 4 ]; then ssid=$s; break; fi
+  done < <(nmcli -t -f NAME,TYPE connection show 2>/dev/null)
+fi
+
+# --- repositories -----------------------------------------------------------
+n_repos=0 n_public=0 n_fetched=0
+public_list=()
+non_git=()
+for repo in "$ROOT"/*/; do
+  repo=${repo%/}
+  [ -e "$repo/.git" ] || { non_git+=("$(short "$repo")"); continue; }
+  name=$(basename "$repo")
+  git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || { attn "$name" "not a usable git repository"; continue; }
+  n_repos=$((n_repos + 1))
+
+  if [ "$network" = 1 ] && [ -n "$(git -C "$repo" remote)" ]; then
+    err=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=15' \
+          timeout 180 git -C "$repo" fetch --all --prune --quiet 2>&1)
+    if [ $? -eq 0 ]; then
+      n_fetched=$((n_fetched + 1))
+    else
+      attn "$name" "fetch failed: $(printf '%s' "$err" | tail -n 1 | sed -E 's#(https?://)[^/@[:space:]]+@#\1***@#g' | cut -c1-160)"
+    fi
+  fi
+
+  head=$(git -C "$repo" symbolic-ref --short -q HEAD 2>/dev/null || true)
+  if [ -z "$head" ]; then
+    head=$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo '?')
+    attn "$name" "detached HEAD at $head"
+  fi
+
+  read -r mod unt < <(git -C "$repo" status --porcelain=v1 -uall --no-renames 2>/dev/null |
+    awk '/^\?\?/{u++; next} NF{m++} END{printf "%d %d", m+0, u+0}')
+  mod=${mod:-0}; unt=${unt:-0}
+  if [ "$mod" -gt 0 ]; then
+    files=$(git -C "$repo" status --porcelain=v1 -uall --no-renames 2>/dev/null |
+      awk 'NF && !/^\?\?/{print substr($0,4)}' | head -n 4 | paste -sd, -)
+    attn "$name" "$mod uncommitted change(s): $files"
+  fi
+  [ "$unt" -gt 0 ] && attn "$name" "$unt untracked file(s)"
+
+  if up=$(git -C "$repo" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null); then
+    if read -r behind ahead < <(git -C "$repo" rev-list --left-right --count "$up...HEAD" 2>/dev/null) &&
+       [ -n "${ahead:-}" ] && [ -n "${behind:-}" ]; then
+      [ "$ahead" -gt 0 ] && attn "$name" "$ahead commit(s) not pushed to $up"
+      [ "$behind" -gt 0 ] && attn "$name" "$behind commit(s) behind $up"
+    else
+      attn "$name" "cannot compare $head with $up"
+    fi
+  else
+    if git -C "$repo" branch -r --contains HEAD 2>/dev/null | grep -q .; then
+      attn "$name" "current branch $head has no upstream (its commits are on a remote branch)"
+    else
+      attn "$name" "current branch $head has no upstream and is on no remote (not backed up)"
+    fi
+  fi
+
+  nstash=$(git -C "$repo" stash list 2>/dev/null | grep -c .)
+  [ "$nstash" -gt 0 ] && attn "$name" "$nstash stash entr(y/ies)"
+
+  while IFS=$'\t' read -r b b_up; do
+    [ -n "$b_up" ] && continue
+    [ "$b" = "$head" ] && continue
+    if git -C "$repo" branch -r --contains "$b" 2>/dev/null | grep -q .; then
+      info "$name" "branch $b has no upstream (its commits are on a remote branch)"
+    else
+      attn "$name" "branch $b has no upstream and is on no remote (not backed up)"
+    fi
+  done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(upstream:short)' refs/heads 2>/dev/null)
+
+  wts=$(git -C "$repo" worktree list --porcelain 2>/dev/null | awk '/^worktree /{print substr($0,10)}')
+  nwt=$(printf '%s\n' "$wts" | grep -c .)
+  if [ "$nwt" -gt 1 ]; then
+    while IFS= read -r wt; do
+      [ "$wt" = "$repo" ] && continue
+      if [ ! -d "$wt" ]; then
+        attn "$name" "worktree directory missing: $(short "$wt")"
+        continue
+      fi
+      wn=$(git -C "$wt" status --porcelain=v1 -uall --no-renames 2>/dev/null | awk 'NF' | grep -c .)
+      [ "$wn" -gt 0 ] && attn "$name" "worktree $(short "$wt") has $wn uncommitted or untracked file(s)"
+    done <<<"$wts"
+    pruned=$(git -C "$repo" worktree list --porcelain 2>/dev/null | grep -c '^prunable')
+    [ "$pruned" -gt 0 ] && info "$name" "$pruned stale worktree registration(s); run git worktree prune"
+  fi
+
+  # public repository safety
+  origin=$(git -C "$repo" remote get-url origin 2>/dev/null || true)
+  slug=$(printf '%s' "$origin" | sed -E 's#^[a-zA-Z0-9+.-]+://[^/]+/##; s#^[^@]+@[^:]+:##; s#\.git$##')
+  visibility=unknown
+  case "$slug" in
+    */*)
+      if [ "$network" = 1 ]; then
+        v=$(timeout 30 gh api "repos/$slug" --jq .private 2>/dev/null) || v=""
+        case "$v" in true) visibility=private ;; false) visibility=public ;; esac
+      elif [ -r "$STATE/public-repos.txt" ]; then
+        if grep -qxF "$name" "$STATE/public-repos.txt"; then visibility=public; else visibility=private; fi
+      fi
+      ;;
+  esac
+  if [ "$visibility" = public ]; then
+    n_public=$((n_public + 1)); public_list+=("$name")
+    if [ -n "$ssid" ]; then
+      hits=$(printf '%s' "$ssid" | git -C "$repo" grep -I -l -F -f - -- . 2>/dev/null | head -n 4 | paste -sd, -)
+      [ -n "$hits" ] && alert "$name" "Wi-Fi network name found in tracked file(s): $hits"
+      timeout 900 git -C "$repo" log --all -p -m --no-color 2>/dev/null |
+        grep -c -F -f <(printf '%s' "$ssid") >"$tmp/hn"
+      rc=${PIPESTATUS[0]}
+      hn=$(cat "$tmp/hn" 2>/dev/null || echo 0)
+      [ "${hn:-0}" -gt 0 ] && alert "$name" "Wi-Fi network name found in history ($hn matching line(s))"
+      [ "$rc" -ne 0 ] && info "$name" "history scan incomplete (git exit $rc)"
+    fi
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      [ -n "${allow["$name/$f"]:-}" ] && continue
+      attn "$name" "private-key header in $f (review; add 'allow $name/$f' to the config if it is a placeholder)"
+    done < <(git -C "$repo" grep -I -l -F -e 'PRIVATE KEY-----' -- . 2>/dev/null)
+  fi
+done
+for d in "${non_git[@]}"; do
+  info "$(basename "$d")" "directory under the root is not a git repository"
+done
+[ -z "$ssid" ] && info "wifi" "network name not readable; name scan skipped"
+
+# --- installed copies vs repo copies ---------------------------------------
+ok_pairs=0 flagged_pairs=0
+for pl in "${pair_lines[@]}"; do
+  # shellcheck disable=SC2086
+  set -f; set -- $pl; set +f
+  kind=$1; rp=$2; ip=$3; extras=${4:-}
+  if [ "$kind" = pair ]; then
+    if [ ! -e "$ROOT/$rp" ]; then
+      attn "drift" "repo file missing: $rp"; flagged_pairs=$((flagged_pairs + 1))
+    elif [ ! -e "$ip" ]; then
+      attn "drift" "installed copy missing: $(short "$ip") (repo: $rp)"; flagged_pairs=$((flagged_pairs + 1))
+    elif cmp -s "$ROOT/$rp" "$ip"; then
+      ok_pairs=$((ok_pairs + 1))
+    else
+      attn "drift" "installed differs from repo: $(short "$ip") (repo: $rp)"; flagged_pairs=$((flagged_pairs + 1))
+    fi
+    continue
+  fi
+  case "$rp" in
+    */*) rdir="$ROOT/${rp%%/*}"; sub=${rp#*/} ;;
+    *) attn "drift" "pairdir needs <repo>/<path>: $rp"; flagged_pairs=$((flagged_pairs + 1)); continue ;;
+  esac
+  if [ ! -d "$rdir" ]; then
+    attn "drift" "repo directory missing: $rp"; flagged_pairs=$((flagged_pairs + 1)); continue
+  fi
+  if [ ! -d "$ip" ]; then
+    attn "drift" "installed directory missing: $(short "$ip") (repo: $rp)"; flagged_pairs=$((flagged_pairs + 1)); continue
+  fi
+  total=0 bad=0 missing=0 examples=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    total=$((total + 1)); rel=${f#"$sub"/}
+    if [ ! -e "$ip/$rel" ]; then
+      missing=$((missing + 1)); [ -z "$examples" ] && examples=$rel
+    elif ! cmp -s "$rdir/$f" "$ip/$rel"; then
+      bad=$((bad + 1)); [ $((bad + missing)) -le 3 ] && examples="${examples:+$examples, }$rel"
+    fi
+  done < <(git -C "$rdir" ls-files -- "$sub" 2>/dev/null)
+  if [ "$total" -eq 0 ]; then
+    attn "drift" "no tracked files under $rp"; flagged_pairs=$((flagged_pairs + 1)); continue
+  fi
+  if [ $((bad + missing)) -eq 0 ]; then
+    ok_pairs=$((ok_pairs + 1))
+  else
+    flagged_pairs=$((flagged_pairs + 1))
+    attn "drift" "$rp -> $(short "$ip"): $bad differ, $missing not installed, of $total file(s) (e.g. $examples)"
+  fi
+  if [ "$extras" = extras ]; then
+    git -C "$rdir" ls-files -- "$sub" 2>/dev/null | sed "s#^$sub/##" | sort >"$tmp/tracked"
+    find "$ip" -type f -not -path '*/__pycache__/*' -not -name '*.pyc' -printf '%P\n' | sort >"$tmp/inst"
+    exn=$(comm -13 "$tmp/tracked" "$tmp/inst" | grep -c .)
+    ex=$(comm -13 "$tmp/tracked" "$tmp/inst" | head -n 3 | paste -sd, -)
+    [ "$exn" -gt 0 ] && info "drift" "$exn file(s) under $(short "$ip") are not in $rp (e.g. $ex)"
+  fi
+done
+
+# --- report -----------------------------------------------------------------
+if [ "$network" = 1 ]; then
+  printf '%s\n' "${public_list[@]}" >"$STATE/public-repos.txt"
+fi
+stamp=$(date +%Y%m%d-%H%M%S)
+report="$STATE/$stamp.txt"
+n_alert=$(grep -c '^ALERT' "$tmp/items")
+n_attn=$(grep -c '^ATTENTION' "$tmp/items")
+n_info=$(grep -c '^INFO' "$tmp/items")
+{
+  echo "repo-check $(date '+%Y-%m-%d %H:%M:%S') host=$(uname -n) root=$(short "$ROOT") network=$([ "$network" = 1 ] && echo yes || echo no)"
+  echo
+  for sev in ALERT ATTENTION INFO; do
+    grep "^$sev" "$tmp/items" | sort -t"$(printf '\t')" -k2,2 |
+      while IFS=$'\t' read -r s who msg; do printf '%-9s %-26s %s\n' "$s" "$who" "$msg"; done
+  done
+  echo
+  echo "repositories: $n_repos ($n_public public)  fetched: $n_fetched  drift pairs: $ok_pairs ok, $flagged_pairs flagged"
+  echo "alerts: $n_alert  attention: $n_attn  info: $n_info"
+} >"$report"
+ln -sfn "$report" "$STATE/latest.txt"
+ls -1t "$STATE"/2*.txt 2>/dev/null | tail -n +13 | xargs -r rm -f
+
+if [ "$quiet" = 1 ]; then
+  echo "repo-check: alerts=$n_alert attention=$n_attn info=$n_info report=$(short "$report")"
+else
+  cat "$report"
+fi
+[ "$strict" = 1 ] && [ $((n_alert + n_attn)) -gt 0 ] && exit 1
+exit 0

@@ -1,0 +1,8 @@
+[Unit]
+Description=Weekly repository health check (read-only)
+Documentation=https://github.com/eminogrande/emino-linux/tree/main/system/repo-check
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+ExecStart=%h/.local/bin/repo-check
