@@ -43,7 +43,21 @@ not proof that every contact-slot problem has the same cause. Other distros,
 OpenSSH versions, cards, readers, and aliases are **UNVERIFIED** until tested.
 Signing can advance the authenticator counter even though it creates no credential.
 
-## Security boundary
+## Pi 5: root without a sudo password
+
+Recurring trap (2026-12-15, 2026-12-27): the Pi 5 user `emin` has no sudo
+password and nobody knows one. `sudo` on the Pi always fails. Root on the Pi is
+card-only (`PermitRootLogin prohibit-password`, `PasswordAuthentication no`):
+
+```sh
+ssh pi-server-root 'tailscale up ...'   # root, card-signed, no password
+```
+
+`root@pi-server` does **not** work: the `User emin` line in `~/.ssh/config`
+overrides a user given on the command line, so the session lands as `emin`
+and the next `sudo` fails. Use the `pi-server-root` alias. If `emin` must run a
+root tool later (for example `tailscale`), run `tailscale set --operator=emin`
+once as root instead of inventing a password.
 
 The current bridge does **not** guarantee a fresh physical touch or PIN verification
 for each signature. OpenSSH may print `Confirm user presence`, but that text is not

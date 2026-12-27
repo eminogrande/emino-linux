@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27
+
+- Pi 5 root access documented in the always-loaded `AGENTS.md` and the card SSH
+  guide: user `emin` has no sudo password, root is card-only through the
+  `pi-server-root` ssh alias (`root@pi-server` is overridden by `User emin`).
+  This trap recurred after a 2026-12-15 hub memory entry, so it now lives in the
+  files every session loads.
 ## 2026-12-19
 
 - Backed up the installed Alfa Wi-Fi auto switch (`/usr/local/sbin/alfa-wifi-switch`,

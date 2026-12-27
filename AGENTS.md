@@ -12,6 +12,7 @@ Run `lsusb` first and route by USB ID:
 | `076b:5422` | HID OMNIKEY 5422 smartcard reader (Nuri Card SSH) | `skills/nuri-smartcard-ssh/SKILL.md` | `docs/nuri-smartcard-ssh.md` |
 | `0bda:8813` | Realtek RTL8814AU / Alfa AWUS1900 Wi-Fi | `skills/alfa-awus1900-linux/SKILL.md` | `docs/alfa-awus1900.md` |
 | Desktop workflow | Normal user `sudo` + Sway + foot + tmux + non-root `pi` | `skills/sway-foot-tmux-pi-linux/SKILL.md` | `docs/sway-foot-tmux-pi.md` |
+| `pi-server` | Raspberry Pi 5. User `emin` has **no sudo password**; root is card-only via `ssh pi-server-root` | `skills/nuri-smartcard-ssh/SKILL.md` | `docs/nuri-smartcard-ssh.md` |
 
 Full end-to-end agent runbook: `docs/agent-tutorial.md`.
 
@@ -30,6 +31,8 @@ Full end-to-end agent runbook: `docs/agent-tutorial.md`.
 11. **Bound evidence:** State exact OS/kernel/OpenSSH tested and label untested steps `UNVERIFIED`.
 
 ## 3. Nuri Card SSH — Deterministic Execution Sequence
+
+0. **Recurring trap (2026-12-15, 2026-12-27): no sudo password exists on the Pi 5.** Agents keep hitting `sudo: a password is required` as `emin` and then send the operator to type a password they do not have. Root on the Pi is card-only: run `ssh pi-server-root` (alias in `~/.ssh/config`; `root@pi-server` does NOT work because the `User emin` line wins) and do the root step yourself. If the operator must never be asked for a Pi sudo password, that is the rule. Record a new recurring trap in `~/.ssh/config` and this file, not only in hub memory.
 
 1. **Detect OS:** `cat /etc/os-release && ssh -V && ldd /usr/lib/openssh/ssh-sk-helper 2>/dev/null || ldd /usr/lib/ssh/ssh-sk-helper`
 2. **Install host deps + enable PC/SC:**

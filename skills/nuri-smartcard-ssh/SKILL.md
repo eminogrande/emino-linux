@@ -248,6 +248,8 @@ in the user's terminal.
 
 ## Failure map
 
+- **`sudo: a password is required` on the Pi 5 as `emin` (recurring 2026-12-15 and 2026-12-27):** nobody knows a sudo password because none exists. Root is card-only. Use `ssh pi-server-root` (`root@pi-server` is silently downgraded to `User emin` by `~/.ssh/config`) and run the root step yourself. Never send the operator to type a Pi sudo password.
+
 | Observation | Next action |
 |---|---|
 | `libfido2.so.1` missing | Install host runtime; repeat local test. |
